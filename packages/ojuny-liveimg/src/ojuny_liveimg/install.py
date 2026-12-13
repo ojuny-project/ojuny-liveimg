@@ -7,6 +7,8 @@ from .devices import device_size, partition_path, validate_usb
 
 def _wait(partition, runner):
     runner.run(["udevadm", "settle"])
+    if runner.dry_run:
+        return partition
     if not os.path.exists(partition):
         raise RuntimeError(f"{partition} did not appear")
     return partition
@@ -32,10 +34,11 @@ def install(
     force=False,
     explicit_home=False,
 ):
-    if not yes:
-        raise RuntimeError("install is destructive; pass --yes")
-    if os.geteuid() != 0:
-        raise RuntimeError("install must run as root; use sudo or the desktop entry")
+    if not runner.dry_run:
+        if not yes:
+            raise RuntimeError("install is destructive; pass --yes")
+        if os.geteuid() != 0:
+            raise RuntimeError("install must run as root; use sudo or the desktop entry")
 
     validate_usb(device, require_usb=not force)
 
@@ -55,7 +58,8 @@ def install(
     runner.run(["sgdisk", "-e", device])
 
     if explicit_home:
-        sector_size = int(runner.run(["blockdev", "--getss", device], capture=True))
+        sector_size_text = runner.run(["blockdev", "--getss", device], capture=True)
+        sector_size = int(sector_size_text) if sector_size_text else 512
         sectors = (layout.home + sector_size - 1) // sector_size
         new_partition = f"--new=4:0:+{sectors}"
     else:

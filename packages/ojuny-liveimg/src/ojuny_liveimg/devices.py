@@ -44,7 +44,7 @@ def validate_usb(path, require_usb=True):
 
 
 def device_size(path):
-    output = subprocess.check_output(["blockdev", "--getsize64", path], text=True)
+    output = subprocess.check_output(["lsblk", "-b", "-dno", "SIZE", path], text=True)
     return int(output.strip())
 
 
