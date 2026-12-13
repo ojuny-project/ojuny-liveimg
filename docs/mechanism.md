@@ -1,0 +1,83 @@
+# ojuny-liveimg mechanism
+
+Status: implementation in progress. Date: 2026-12-13.
+
+## Purpose
+
+`ojuny-liveimg` turns a configured ojuny template into a bootable USB image.
+The flow is: configure the template (user, hostname, apps, settings), then
+build the image from that template and write it to a USB. `/home` lives on a
+separate partition so a new image replaces the operating system without
+touching user data.
+
+The image carries the template's user and hostname. The tool does not create a
+neutral account or first-boot setup step. The template's own first-boot wizard
+stays.
+
+## Artifacts
+
+- The OS image is a GPT disk image with EF02, ESP and an ext4 OS root labelled
+  `ojuny-os`.
+- The home partition is not part of the OS image. The installer creates
+  `ojuny-home` in the remaining space.
+- Updating writes only EF02, ESP and the OS root. The GPT and the home
+  partition are left untouched.
+
+## USB layout
+
+| # | partition | size | filesystem / label | in OS image |
+|---|-----------|------|---------------------|-------------|
+| 1 | BIOS boot | 1M | EF02 | yes |
+| 2 | ESP | 4G | vfat `ojuny-boot` | yes |
+| 3 | OS root | `--root-size` | ext4 `ojuny-os` | yes |
+| 4 | home | `--home-size` or remainder | ext4 `ojuny-home` | no |
+
+## Runtime model
+
+- `/` is tmpfs.
+- `/nix/.ro-store` is the read-only OS partition.
+- `/nix/.rw-store` is tmpfs.
+- `/nix/store` is an overlay with lower `/nix/.ro-store/nix/store` and a tmpfs
+  upper.
+- `/persist` is the `ojuny-home` partition.
+- Impermanence persists `/home` and `/var/lib/nixos` from `/persist`.
+- `/home` and `/var/lib/nixos` survive OS updates.
+
+## Sizing
+
+- `--size` is the total planned USB layout, minimum 16G.
+- `--root-size` sets the OS root explicitly.
+- `--home-size` sets the home partition explicitly.
+- Without an explicit split, root is half of the usable space with an 8G floor
+  and home takes the remainder with a 2G floor.
+- Explicit sizes override the derived split and must fit inside `--size`.
+- The installer writes the image and creates the home partition at
+  `--home-size` when given, otherwise it fills the device remainder.
+
+## Template contract
+
+Every relevant template ships a backend file that declares
+`flake.modules.nixos.liveimg-base`. See `template-contract.md`. The builder
+stops with a named error when the module is missing. There is no fallback.
+
+## Multi-system outputs
+
+`flake.nix` declares `x86_64-linux` and `aarch64-linux`. The image and the CLI
+are exposed per system. Building an image for the other architecture uses the
+normal Nix cross or remote-builder path. The template and its packages must
+support the target system; otherwise the evaluation stops with the package that
+does not.
+
+## Bootloader
+
+GRUB with removable EFI and the BIOS path, matching the earlier persistent
+image.
+
+## Limits
+
+- The OS partition size is fixed at first install. An update must use the same
+  `--root-size` as the installed stick.
+- Updating the USB the machine booted from is not possible. The updater runs
+  from a host system or a second live medium.
+- Package installs and system changes outside `/home` and `/var/lib/nixos` are
+  transient.
