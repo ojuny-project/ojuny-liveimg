@@ -62,15 +62,35 @@
         name: user:
         let
           group = if user.group == null then "users" else user.group;
+          home = lib.escapeShellArg user.home;
         in
         lib.optionalString (
           user.isNormalUser && user.home != null && lib.hasPrefix "/home/" user.home
         ) ''
-          ${pkgs.coreutils}/bin/install -d -m 0700 -o ${name} -g ${group} ${lib.escapeShellArg user.home}
-          ${pkgs.coreutils}/bin/chown ${name}:${group} ${lib.escapeShellArg user.home}
-          ${pkgs.coreutils}/bin/chmod 0700 ${lib.escapeShellArg user.home}
+          ${pkgs.coreutils}/bin/install -d -m 0700 -o ${name} -g ${group} ${home}
+          ${pkgs.coreutils}/bin/chown ${name}:${group} ${home}
+          ${pkgs.coreutils}/bin/chmod 0700 ${home}
+          ${pkgs.coreutils}/bin/install -d -m 0700 -o ${name} -g ${group} ${home}/.config/ojuny-welcome
+          ${pkgs.coreutils}/bin/printf '%s\n' '{"setup_completed":true,"completed_at":"0"}' > ${home}/.config/ojuny-welcome/config.json
+          ${pkgs.coreutils}/bin/chown ${name}:${group} ${home}/.config/ojuny-welcome/config.json
+          ${pkgs.coreutils}/bin/chmod 0600 ${home}/.config/ojuny-welcome/config.json
         ''
       ) config.users.users
+    );
+  };
+
+  systemd.services = lib.optionalAttrs (config ? home-manager.users) (
+    lib.mapAttrs' (
+      name: _:
+      lib.nameValuePair "home-manager-${name}" {
+        unitConfig.RequiresMountsFor = lib.mkForce "";
+      }
+    ) config.home-manager.users
+  ) // lib.optionalAttrs (
+    config ? home-manager.users && config ? services.greetd.enable && config.services.greetd.enable
+  ) {
+    greetd.after = lib.mkAfter (
+      lib.mapAttrsToList (name: _: "home-manager-${name}.service") config.home-manager.users
     );
   };
 }
