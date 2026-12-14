@@ -128,6 +128,8 @@ def build_image(
         template = apply_branch(normalize_template(template), branch)
         if template:
             argv += ["--override-input", "ojuny-template", template]
+            if not template.startswith(("path:", "file:", "/", "./", "../", "~")):
+                argv.append("--refresh")
 
         try:
             script = runner.run(argv, capture=True)
