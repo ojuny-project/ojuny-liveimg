@@ -1,7 +1,10 @@
+import json
 import os
 import platform
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -13,6 +16,7 @@ SETTINGS_FLAKE = """{{
       size = "{size}";
       rootSize = "{root}";
       homeSize = "{home}";
+      user = {user};
     }};
   }};
 }}
@@ -32,7 +36,55 @@ def source():
     return os.environ.get("OJUNY_LIVEIMG_SOURCE", os.getcwd())
 
 
-def _write_settings(directory, layout):
+def normalize_template(value):
+    if not value:
+        return None
+    if value.startswith(("github:", "git+", "path:", "file:", "flake:")):
+        return value
+    match = re.fullmatch(r"https?://github\.com/([^/]+)/([^/#?]+)/?", value)
+    if match:
+        owner, repo = match.group(1), match.group(2)
+        if repo.endswith(".git"):
+            repo = repo[:-4]
+        return f"github:{owner}/{repo}"
+    return value
+
+
+REMOTE_PREFIXES = ("git+", "git://", "http://", "https://", "ssh://", "git@")
+LOCAL_PREFIXES = ("path:", "file:", "/", "./", "../", "~")
+
+
+def apply_branch(template, branch):
+    if not branch:
+        return template
+    if not template:
+        raise RuntimeError("--branch needs a template")
+    if template.startswith(("github:", "gitlab:")):
+        return f"{template.rstrip('/')}/{branch}"
+    if template.startswith(REMOTE_PREFIXES):
+        separator = "&" if "?" in template else "?"
+        return f"{template}{separator}ref={branch}"
+    if template.startswith(LOCAL_PREFIXES):
+        raise RuntimeError(
+            f"--branch does not apply to the local template {template!r}; "
+            "use a github:, gitlab:, git+, http, https, ssh or git@ reference"
+        )
+    raise RuntimeError(
+        f"--branch does not apply to the template reference {template!r}; "
+        "use a github:, gitlab:, git+, http, https, ssh or git@ reference"
+    )
+
+
+def _user_nix(user):
+    if not user:
+        return "null"
+    return "{{ name = {}; hashedPassword = {}; }}".format(
+        json.dumps(user["name"]),
+        json.dumps(user["hashedPassword"]),
+    )
+
+
+def _write_settings(directory, layout, user=None):
     values = layout.settings()
     path = Path(directory) / "settings"
     path.mkdir()
@@ -41,6 +93,7 @@ def _write_settings(directory, layout):
             size=values["size"],
             root=values["rootSize"],
             home=values["homeSize"],
+            user=_user_nix(user),
         )
     )
     return path
@@ -49,6 +102,8 @@ def _write_settings(directory, layout):
 def build_image(
     layout,
     template=None,
+    branch=None,
+    user=None,
     system=None,
     runner=None,
     output=None,
@@ -59,7 +114,7 @@ def build_image(
     system = system or host_system()
 
     with tempfile.TemporaryDirectory() as tmp:
-        settings = _write_settings(tmp, layout)
+        settings = _write_settings(tmp, layout, user)
         argv = [
             "nix",
             "build",
@@ -70,10 +125,17 @@ def build_image(
             "settings",
             f"path:{settings}",
         ]
+        template = apply_branch(normalize_template(template), branch)
         if template:
             argv += ["--override-input", "ojuny-template", template]
 
-        script = runner.run(argv, capture=True)
+        try:
+            script = runner.run(argv, capture=True)
+        except subprocess.CalledProcessError as error:
+            for stream in (error.stdout, error.stderr):
+                if stream:
+                    print(stream, file=sys.stderr)
+            raise RuntimeError(f"nix build failed with exit {error.returncode}") from error
         if runner.dry_run:
             return None
 
@@ -82,7 +144,13 @@ def build_image(
         script_argv = [script]
         if build_memory:
             script_argv += ["--build-memory", str(build_memory)]
-        runner.run(script_argv, cwd=build_dir)
+        try:
+            runner.run(script_argv, cwd=build_dir)
+        except subprocess.CalledProcessError as error:
+            raise RuntimeError(
+                "the image builder failed; the OS root partition is probably too small "
+                f"for the template closure (exit {error.returncode})"
+            ) from error
 
         raw = next(build_dir.glob("*.raw"), None)
         if raw is None:

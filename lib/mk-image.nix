@@ -36,5 +36,6 @@ lib.nixosSystem {
     ../modules/hardware.nix
     ../modules/disko.nix
     ../modules/settings.nix
+    ../modules/user.nix
   ] ++ modules;
 }

@@ -39,9 +39,11 @@ stays.
 - `/nix/.rw-store` is tmpfs.
 - `/nix/store` is an overlay with lower `/nix/.ro-store/nix/store` and a tmpfs
   upper.
-- `/persist` is the `ojuny-home` partition.
-- Impermanence persists `/home` and `/var/lib/nixos` from `/persist`.
+- `/home` is the `ojuny-home` partition, mounted with `neededForBoot = true`.
+- Impermanence persists `/var/lib/nixos` from `/home/.ojuny-persist`.
 - `/home` and `/var/lib/nixos` survive OS updates.
+- The activation creates each normal user's home directory and sets its owner to
+  the user, so `/home/<name>` is writable on the first boot and on updates.
 
 ## Sizing
 

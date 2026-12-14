@@ -96,7 +96,6 @@
     services.ojuny-welcome.enable = true;
 
     ojuny.gpu = lib.mkForce "none";
-    ojuny.plymouth.enable = lib.mkForce false;
     ojuny.patches = lib.mkForce true;
 
     ojuny.hardware.gpu.detected = lib.mkForce "unknown";

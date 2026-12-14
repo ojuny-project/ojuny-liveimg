@@ -15,7 +15,30 @@ def _size_arguments(parser):
     parser.add_argument("--home-size")
 
 
+def _build_user(args, template):
+    if args.username or args.hashed_password:
+        if not (args.username and args.hashed_password):
+            raise RuntimeError("--username and --hashed-password must be used together")
+        return {"name": args.username, "hashedPassword": args.hashed_password}
+    if template is None:
+        if sys.stdin.isatty():
+            from .interactive import ask_user
+
+            return ask_user()
+        raise RuntimeError(
+            "the builtin template needs a user; pass --username and --hashed-password "
+            "or run without arguments for the interactive mode"
+        )
+    return None
+
+
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv:
+        from .interactive import main as wizard
+
+        return wizard()
+
     parser = argparse.ArgumentParser(prog="ojuny-liveimg")
     parser.add_argument("--dry-run", action="store_true")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -23,6 +46,9 @@ def main(argv=None):
     build = commands.add_parser("build")
     _size_arguments(build)
     build.add_argument("--template")
+    build.add_argument("--branch")
+    build.add_argument("--username")
+    build.add_argument("--hashed-password")
     build.add_argument("--system")
     build.add_argument("--output")
     build.add_argument("--qcow2", action="store_true")
@@ -53,9 +79,12 @@ def main(argv=None):
     try:
         if args.command == "build":
             layout = compute_layout(args.size, args.root_size, args.home_size)
+            user = _build_user(args, args.template)
             build_image(
                 layout,
                 template=args.template,
+                branch=args.branch,
+                user=user,
                 system=args.system,
                 runner=runner,
                 output=args.output,

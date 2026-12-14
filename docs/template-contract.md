@@ -50,8 +50,7 @@ declarations, and force the detected values off in `liveimg-base`.
 The liveimg layer supplies the filesystems, bootloader, portable hardware and
 impermanence on top of `liveimg-base`. The template's `liveimg-base` pins its
 own safe defaults where it defines them, for example
-`ojuny.gpu = lib.mkForce "none"`, `ojuny.plymouth.enable = lib.mkForce false`
-and `ojuny.patches = lib.mkForce true`.
+`ojuny.gpu = lib.mkForce "none"` and `ojuny.patches = lib.mkForce true`.
 
 ## Builder behaviour
 

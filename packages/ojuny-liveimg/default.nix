@@ -11,6 +11,7 @@
   nix,
   qemu,
   dosfstools,
+  mkpasswd,
 }:
 python3.pkgs.buildPythonApplication {
   pname = "ojuny-liveimg";
@@ -40,6 +41,7 @@ python3.pkgs.buildPythonApplication {
         nix
         qemu
         dosfstools
+        mkpasswd
       ]
     }"
     "--set"

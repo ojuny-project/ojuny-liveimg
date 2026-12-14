@@ -29,7 +29,8 @@ nix run .#build -- --size 32G
 ```
 
 The image is written to `ojuny-liveimg.img`. Add `--root-size` or `--home-size`
-to set the split explicitly, and `--template` to build a custom template.
+to set the split explicitly, `--template` to build a custom template and
+`--branch` to pick a template branch.
 
 ```sh
 nix run .#build -- \
@@ -39,6 +40,71 @@ nix run .#build -- \
   --home-size 24G \
   --output ~/images/ojuny.img
 ```
+
+A GitHub web URL is converted to a flake reference, so
+`https://github.com/you/ojuny-template` becomes
+`github:you/ojuny-template`.
+
+Add `--branch` to build a branch of the template repository:
+
+```sh
+nix run .#build -- \
+  --template github:you/ojuny-template \
+  --branch device/laptop \
+  --output ~/images/laptop.img
+```
+
+The branch is appended to `github:` and `gitlab:` references, for example
+`github:you/ojuny-template` becomes `github:you/ojuny-template/device/laptop`.
+For `git+`, `http`, `https`, `ssh` and `git@` references it is added as a
+`ref` query parameter. `path:` and local templates cannot select a branch; use
+a git reference instead.
+
+## One fork, several devices
+
+Keep one fork of the template and a branch per device. Each branch carries that
+device's hostname, users and packages, so the branches stay independent while
+the repository stays shared.
+
+```sh
+git clone git@github.com:you/ojuny-template.git
+cd ojuny-template
+git checkout -b device/laptop
+# configure the laptop hostname and user, then commit and push
+git push -u origin device/laptop
+
+nix run .#build -- \
+  --template github:you/ojuny-template \
+  --branch device/laptop \
+  --output ~/images/laptop.img
+
+nix run .#build -- \
+  --template github:you/ojuny-template \
+  --branch device/desktop \
+  --output ~/images/desktop.img
+```
+
+Each device updates with the image built from its own branch.
+
+## Interactive
+
+Run with no arguments to walk through the choices:
+
+```sh
+nix run .#default
+```
+
+It asks for the action (build, install or update), the template (builtin or
+custom), the template branch, the builtin user name and password, the sizes, the
+output and the USB device. The builtin template needs that user because its
+default account has no password. A custom template keeps its own user.
+
+For a custom git template the wizard runs `git ls-remote --heads` and lists the
+repository branches. Pick one by number or name, or type any other branch. Leave
+the branch empty to use the template's default branch.
+
+The builtin template also prompts from the `build` command when it runs on a
+terminal. For non-interactive use, pass `--username` and `--hashed-password`.
 
 ## Install
 
@@ -100,8 +166,8 @@ system; otherwise the platform check stops with the target system.
 
 The flake exposes `apps.build`, `apps.install` and `apps.update`. The image
 also carries `ojuny-liveimg` and `ojuny-liveimg-tui`. The TUI is a desktop
-entry that lists attached ojuny-liveimg USBs, asks for the sizes, confirms the
-device and runs build plus install or update through `pkexec`.
+entry that runs the no-argument wizard through `pkexec`: template, builtin user,
+sizes, device and build plus install or update.
 
 ## Limits
 

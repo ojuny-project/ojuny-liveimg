@@ -1,4 +1,4 @@
-{ inputs, lib, ... }:
+{ inputs, lib, config, pkgs, ... }:
 {
   imports = [
     inputs.impermanence.nixosModules.impermanence
@@ -13,7 +13,7 @@
     ];
   };
 
-  fileSystems."/persist" = lib.mkForce {
+  fileSystems."/home" = lib.mkForce {
     device = "/dev/disk/by-label/ojuny-home";
     fsType = "ext4";
     neededForBoot = true;
@@ -46,11 +46,31 @@
     ];
   };
 
-  environment.persistence."/persist" = {
+  boot.zswap.enable = lib.mkForce false;
+
+  environment.persistence."/home/.ojuny-persist" = {
     hideMounts = true;
     directories = [
-      "/home"
       "/var/lib/nixos"
     ];
+  };
+
+  system.activationScripts.ojuny-liveimg-home = {
+    deps = [ "users" ];
+    text = lib.concatStrings (
+      lib.mapAttrsToList (
+        name: user:
+        let
+          group = if user.group == null then "users" else user.group;
+        in
+        lib.optionalString (
+          user.isNormalUser && user.home != null && lib.hasPrefix "/home/" user.home
+        ) ''
+          ${pkgs.coreutils}/bin/install -d -m 0700 -o ${name} -g ${group} ${lib.escapeShellArg user.home}
+          ${pkgs.coreutils}/bin/chown ${name}:${group} ${lib.escapeShellArg user.home}
+          ${pkgs.coreutils}/bin/chmod 0700 ${lib.escapeShellArg user.home}
+        ''
+      ) config.users.users
+    );
   };
 }
