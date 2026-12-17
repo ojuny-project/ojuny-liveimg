@@ -19,7 +19,11 @@ def _build_user(args, template):
     if args.username or args.hashed_password:
         if not (args.username and args.hashed_password):
             raise RuntimeError("--username and --hashed-password must be used together")
-        return {"name": args.username, "hashedPassword": args.hashed_password}
+        return {
+            "name": args.username,
+            "fullname": args.fullname,
+            "hashedPassword": args.hashed_password,
+        }
     if template is None:
         if sys.stdin.isatty():
             from .interactive import ask_user
@@ -48,7 +52,9 @@ def main(argv=None):
     build.add_argument("--template")
     build.add_argument("--branch")
     build.add_argument("--username")
+    build.add_argument("--fullname")
     build.add_argument("--hashed-password")
+    build.add_argument("--hostname", default="ojuny")
     build.add_argument("--system")
     build.add_argument("--output")
     build.add_argument("--qcow2", action="store_true")
@@ -85,6 +91,8 @@ def main(argv=None):
                 template=args.template,
                 branch=args.branch,
                 user=user,
+                hostname=args.hostname,
+                fullname=args.fullname,
                 system=args.system,
                 runner=runner,
                 output=args.output,

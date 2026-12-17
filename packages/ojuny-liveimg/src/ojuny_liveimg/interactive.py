@@ -41,11 +41,16 @@ def hash_password(password):
 
 def ask_user(default_name="user"):
     name = _ask("username", default_name)
+    fullname = _ask("full name", name)
     while True:
         first = getpass.getpass("password: ")
         second = getpass.getpass("password again: ")
         if first == second:
-            return {"name": name, "hashedPassword": hash_password(first)}
+            return {
+                "name": name,
+                "fullname": fullname,
+                "hashedPassword": hash_password(first),
+            }
         print("passwords do not match")
 
 
@@ -123,11 +128,13 @@ def _wizard():
     template = None
     branch = None
     user = None
+    hostname = None
     if source == "custom":
         template = normalize_template(_ask("template flake"))
         branch = ask_branch(template)
     else:
         user = ask_user()
+        hostname = _ask("hostname", "ojuny")
 
     size = _ask("total size", "32G")
     root = _ask("root size", None)
@@ -149,6 +156,7 @@ def _wizard():
         template=template,
         branch=branch,
         user=user,
+        hostname=hostname,
         runner=runner,
         output=output,
     )

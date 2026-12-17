@@ -12,6 +12,7 @@
   qemu,
   dosfstools,
   mkpasswd,
+  git,
 }:
 python3.pkgs.buildPythonApplication {
   pname = "ojuny-liveimg";
@@ -42,6 +43,7 @@ python3.pkgs.buildPythonApplication {
         qemu
         dosfstools
         mkpasswd
+        git
       ]
     }"
     "--set"

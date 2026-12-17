@@ -16,7 +16,6 @@ SETTINGS_FLAKE = """{{
       size = "{size}";
       rootSize = "{root}";
       homeSize = "{home}";
-      user = {user};
     }};
   }};
 }}
@@ -75,16 +74,11 @@ def apply_branch(template, branch):
     )
 
 
-def _user_nix(user):
-    if not user:
-        return "null"
-    return "{{ name = {}; hashedPassword = {}; }}".format(
-        json.dumps(user["name"]),
-        json.dumps(user["hashedPassword"]),
-    )
+def _is_local(template):
+    return template is not None and template.startswith(LOCAL_PREFIXES)
 
 
-def _write_settings(directory, layout, user=None):
+def _write_settings(directory, layout):
     values = layout.settings()
     path = Path(directory) / "settings"
     path.mkdir()
@@ -93,10 +87,56 @@ def _write_settings(directory, layout, user=None):
             size=values["size"],
             root=values["rootSize"],
             home=values["homeSize"],
-            user=_user_nix(user),
         )
     )
     return path
+
+
+def _prepare_template(tmp, template, system, user, hostname, fullname, runner):
+    prepared = Path(tmp) / "prepared"
+
+    if template is None:
+        template_source = runner.run(
+            [
+                "nix",
+                "build",
+                "--no-link",
+                "--print-out-paths",
+                f"{source()}#packages.{system}.template-source",
+            ],
+            capture=True,
+        )
+        command = ["nix", "run", f"{source()}#prepare-repo", "--"]
+    else:
+        local = _is_local(template)
+        metadata = ["nix", "flake", "metadata", "--json"]
+        if not local:
+            metadata.append("--refresh")
+        metadata.append(template)
+        template_source = json.loads(runner.run(metadata, capture=True))["path"]
+        command = ["nix", "run"]
+        if not local:
+            command.append("--refresh")
+        command += [f"{template}#prepare-repo", "--"]
+
+    command += [
+        "--root",
+        str(prepared),
+        "--template",
+        template_source,
+        "--username",
+        user["name"],
+        "--hashed-password",
+        user["hashedPassword"],
+        "--hostname",
+        hostname,
+        "--non-interactive",
+    ]
+    name = user.get("fullname") or fullname
+    if name:
+        command += ["--fullname", name]
+    runner.run(command)
+    return prepared
 
 
 def build_image(
@@ -104,6 +144,8 @@ def build_image(
     template=None,
     branch=None,
     user=None,
+    hostname=None,
+    fullname=None,
     system=None,
     runner=None,
     output=None,
@@ -114,7 +156,7 @@ def build_image(
     system = system or host_system()
 
     with tempfile.TemporaryDirectory() as tmp:
-        settings = _write_settings(tmp, layout, user)
+        settings = _write_settings(tmp, layout)
         argv = [
             "nix",
             "build",
@@ -126,9 +168,26 @@ def build_image(
             f"path:{settings}",
         ]
         template = apply_branch(normalize_template(template), branch)
-        if template:
-            argv += ["--override-input", "ojuny-template", template]
-            if not template.startswith(("path:", "file:", "/", "./", "../", "~")):
+        prepared = None
+        if user is not None and not runner.dry_run:
+            prepared = _prepare_template(
+                tmp,
+                template,
+                system,
+                user,
+                hostname or "ojuny",
+                fullname,
+                runner,
+            )
+        if prepared is not None:
+            template_override = f"path:{prepared}"
+            refresh = False
+        else:
+            template_override = template
+            refresh = template is not None and not _is_local(template)
+        if template_override:
+            argv += ["--override-input", "ojuny-template", template_override]
+            if refresh:
                 argv.append("--refresh")
 
         try:

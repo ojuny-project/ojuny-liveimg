@@ -70,6 +70,10 @@
           packages = {
             inherit liveimg;
             image = image.config.system.build.diskoImagesScript;
+            prepare-repo = inputs.ojuny-template.packages.${system}.prepare-repo;
+            template-source = pkgs.runCommand "ojuny-template-source" { } ''
+              cp -r ${inputs.ojuny-template} $out
+            '';
           };
 
           apps = {
@@ -77,6 +81,7 @@
             build = app "ojuny-liveimg-build" "exec ${liveimg}/bin/ojuny-liveimg build \"$@\"";
             install = app "ojuny-liveimg-install" "exec ${liveimg}/bin/ojuny-liveimg install \"$@\"";
             update = app "ojuny-liveimg-update" "exec ${liveimg}/bin/ojuny-liveimg update \"$@\"";
+            prepare-repo = inputs.ojuny-template.apps.${system}.prepare-repo;
           };
 
           checks = {
