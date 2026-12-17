@@ -2,12 +2,11 @@
 {
   imports = [
     inputs.impermanence.nixosModules.impermanence
-    (lib.mkIf (
-      options.services ? ojuny-welcome && options.services.ojuny-welcome ? completed
-    ) {
-      services.ojuny-welcome.completed = true;
-    })
-  ];
+  ] ++ lib.optional (
+    options.services ? ojuny-welcome && options.services.ojuny-welcome ? completed
+  ) {
+    services.ojuny-welcome.completed = true;
+  };
 
   fileSystems."/" = lib.mkForce {
     device = "tmpfs";
