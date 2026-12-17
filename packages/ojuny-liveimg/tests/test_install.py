@@ -11,8 +11,6 @@ class FakeRunner:
 
     def run(self, argv, capture=False, cwd=None, check=True):
         self.commands.append(list(argv))
-        if capture and argv[0] == "blockdev":
-            return "512"
         if capture and argv[0] == "losetup":
             return self.loop
         return ""
@@ -43,16 +41,19 @@ def test_install_sequence(monkeypatch, tmp_path):
         "conv=fsync",
     ] in runner.commands
     assert any(
-        command[0] == "sgdisk" and "--new=4:0:0" in command
+        command[:3] == ["disko", "--mode", "format"]
         for command in runner.commands
     )
-    assert ["mkfs.ext4", "-L", "ojuny-home", "/dev/sda4"] in runner.commands
+    assert not any(command[0] == "sgdisk" for command in runner.commands)
+    assert not any(command[0] == "mkfs.ext4" for command in runner.commands)
 
 
 def test_update_sequence(monkeypatch):
     monkeypatch.setattr(update_module.os, "geteuid", lambda: 0)
     monkeypatch.setattr(update_module, "validate_usb", lambda *a, **k: {})
-    monkeypatch.setattr(update_module, "_check_marker", lambda device, runner: None)
+    monkeypatch.setattr(
+        update_module, "_check_marker", lambda device, layout, runner: None
+    )
     monkeypatch.setattr(update_module, "_size_of", lambda path: 1024)
 
     layout = compute_layout(size="32G")

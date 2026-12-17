@@ -14,12 +14,69 @@ def _lsblk(path=None):
         "-J",
         "-b",
         "-o",
-        "NAME,PATH,SIZE,TYPE,TRAN,ROTA,MOUNTPOINTS,FSTYPE,LABEL,PARTLABEL",
+        "NAME,PATH,SIZE,TYPE,RO,RM,TRAN,ROTA,MOUNTPOINTS,FSTYPE,LABEL,PARTLABEL",
     ]
     if path:
         argv.append(path)
     output = subprocess.check_output(argv, text=True)
     return json.loads(output).get("blockdevices", [])
+
+
+def _mounted_sources():
+    sources = set()
+    try:
+        with open("/proc/mounts", encoding="utf-8") as handle:
+            for line in handle:
+                fields = line.split()
+                if fields:
+                    sources.add(os.path.realpath(fields[0]))
+    except OSError:
+        pass
+    return sources
+
+
+def _is_mounted(device):
+    return os.path.realpath(device) in _mounted_sources()
+
+
+def _root_disk():
+    try:
+        source = subprocess.check_output(
+            ["findmnt", "-no", "SOURCE", "/"], text=True
+        ).strip()
+        if not source.startswith("/dev/"):
+            return None
+        parent = subprocess.check_output(
+            ["lsblk", "-no", "PKNAME", source], text=True
+        ).strip()
+        target = f"/dev/{parent}" if parent else source
+        return os.path.realpath(target)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def _live_medium_disks():
+    disks = set()
+    for mountpoint in ("/iso", "/nix/.ro-store", "/nix/store"):
+        try:
+            source = subprocess.check_output(
+                ["findmnt", "-no", "SOURCE", mountpoint], text=True
+            ).strip()
+        except (OSError, subprocess.CalledProcessError):
+            continue
+        if not source.startswith("/dev/"):
+            continue
+        try:
+            parents = subprocess.check_output(
+                ["lsblk", "-no", "PKNAME", source], text=True
+            ).splitlines()
+        except (OSError, subprocess.CalledProcessError):
+            parents = []
+        if parents and parents[0].strip():
+            disks.add(os.path.realpath(f"/dev/{parents[0].strip()}"))
+        else:
+            disks.add(os.path.realpath(source))
+    return disks
 
 
 def validate_usb(path, require_usb=True):
@@ -33,13 +90,24 @@ def validate_usb(path, require_usb=True):
     device = devices[0]
     if device.get("type") != "disk":
         raise DeviceError(f"{path} is not a whole disk")
+    if device.get("ro") in (True, "1", 1):
+        raise DeviceError(f"{path} is a read-only disk")
     if require_usb and device.get("tran") != "usb":
         raise DeviceError(f"{path} is not a USB device")
-    if require_usb and device.get("rota") == "1":
-        raise DeviceError(f"{path} is a rotational disk")
+    if _is_mounted(path) or any(device.get("mountpoints") or []):
+        raise DeviceError(f"{path} is mounted")
     for child in device.get("children") or []:
-        if any(child.get("mountpoints") or []):
+        child_path = child.get("path")
+        if (child_path and _is_mounted(child_path)) or any(
+            child.get("mountpoints") or []
+        ):
             raise DeviceError(f"{path} has a mounted partition")
+    real = os.path.realpath(path)
+    root = _root_disk()
+    if root and real == root:
+        raise DeviceError(f"{path} is the root disk")
+    if real in _live_medium_disks():
+        raise DeviceError(f"{path} is the live install medium")
     return device
 
 

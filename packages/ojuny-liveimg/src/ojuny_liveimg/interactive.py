@@ -170,7 +170,6 @@ def _wizard():
                 runner,
                 yes=True,
                 force=True,
-                explicit_home=home is not None,
             )
         else:
             update(image, device, layout, runner, yes=True, force=True)

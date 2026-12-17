@@ -45,6 +45,12 @@ A GitHub web URL is converted to a flake reference, so
 `https://github.com/you/ojuny-template` becomes
 `github:you/ojuny-template`.
 
+The builtin template needs a user. Pass `--username` and `--hashed-password`,
+plus `--hostname` and `--fullname` when needed. The build copies the template and
+runs the template's `prepare-repo` app to generate one user with its
+home-manager wiring. A custom template is built as-is unless the user flags are
+passed.
+
 Add `--branch` to build a branch of the template repository:
 
 ```sh
@@ -116,9 +122,8 @@ sudo nix run .#install -- \
   --yes
 ```
 
-The installer writes the image, expands the partition table, creates
-`ojuny-home` and formats it. Pass `--home-size` to set the home partition
-explicitly. Without it, the home partition fills the device remainder.
+The installer writes the image and applies the same disko disk layout to create
+and format `ojuny-home`. Pass `--home-size` to set the home partition explicitly.
 
 ## Update
 
@@ -152,8 +157,11 @@ A template ships a backend file, for example
 minus build-host hardware and the ordinary install layout. The liveimg layer
 adds filesystems, bootloader, portable hardware and impermanence.
 
-A ready copy for `ojuny-template` is in
-`contrib/ojuny-template/modules/backend/liveimg.nix`.
+User preparation uses the template's `prepare-repo` application from
+`docs/12-flake-module-contract.md`. The liveimg copies the template and runs
+`prepare-repo` with `--root`, `--template`, `--username`, `--hashed-password`,
+`--hostname` and `--non-interactive`. The template's `prepare-repo` writes the
+single user, its home-manager block and `ojuny.primaryUser`.
 
 ## Multi-architecture
 

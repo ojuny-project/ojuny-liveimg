@@ -16,6 +16,9 @@ SETTINGS_FLAKE = """{{
       size = "{size}";
       rootSize = "{root}";
       homeSize = "{home}";
+      espSize = "{esp}";
+      ef02Size = "{ef02}";
+      imageSize = "{image}";
     }};
   }};
 }}
@@ -87,6 +90,9 @@ def _write_settings(directory, layout):
             size=values["size"],
             root=values["rootSize"],
             home=values["homeSize"],
+            esp=values["espSize"],
+            ef02=values["ef02Size"],
+            image=values["imageSize"],
         )
     )
     return path

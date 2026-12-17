@@ -1,7 +1,4 @@
-{ inputs, lib, liveimgSettings, ... }:
-let
-  sizes = import ../lib/size.nix { inherit lib; };
-in
+{ inputs, liveimgSettings, ... }:
 {
   imports = [
     inputs.disko.nixosModules.disko
@@ -10,20 +7,22 @@ in
   disko.devices.disk.main = {
     device = "/dev/vda";
     type = "disk";
-    imageSize = sizes.imageSize liveimgSettings;
+    imageSize = liveimgSettings.imageSize;
     imageName = "ojuny-liveimg";
 
     content = {
       type = "gpt";
       partitions = {
         bios = {
-          size = "1M";
+          size = liveimgSettings.ef02Size;
           type = "EF02";
+          priority = 1;
         };
 
         esp = {
-          size = "4G";
+          size = liveimgSettings.espSize;
           type = "EF00";
+          priority = 2;
           content = {
             type = "filesystem";
             format = "vfat";
@@ -39,6 +38,7 @@ in
         root = {
           size = liveimgSettings.rootSize;
           type = "8300";
+          priority = 3;
           content = {
             type = "filesystem";
             format = "ext4";

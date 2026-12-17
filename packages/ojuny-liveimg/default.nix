@@ -2,6 +2,7 @@
   lib,
   python3,
   source,
+  disko,
   coreutils,
   util-linux,
   gptfdisk,
@@ -10,7 +11,6 @@
   systemd,
   nix,
   qemu,
-  dosfstools,
   mkpasswd,
   git,
 }:
@@ -38,10 +38,10 @@ python3.pkgs.buildPythonApplication {
         gptfdisk
         e2fsprogs
         parted
+        disko
         systemd
         nix
         qemu
-        dosfstools
         mkpasswd
         git
       ]

@@ -12,14 +12,18 @@ touching user data.
 
 The image carries the template's user and hostname. The tool does not create a
 neutral account or first-boot setup step. The template's own first-boot wizard
-stays.
+stays. The builtin template needs a user; the build copies the template and runs
+its `prepare-repo` application to write the single user, its home-manager block
+and `ojuny.primaryUser`. A custom template is built as-is unless user flags are
+passed.
 
 ## Artifacts
 
 - The OS image is a GPT disk image with EF02, ESP and an ext4 OS root labelled
   `ojuny-os`.
-- The home partition is not part of the OS image. The installer creates
-  `ojuny-home` in the remaining space.
+- The home partition is not part of the OS image. The installer writes the image
+  and applies the same disko disk layout, settings and partition numbering to
+  create and format `ojuny-home`.
 - Updating writes only EF02, ESP and the OS root. The GPT and the home
   partition are left untouched.
 
@@ -30,7 +34,7 @@ stays.
 | 1 | BIOS boot | 1M | EF02 | yes |
 | 2 | ESP | 4G | vfat `ojuny-boot` | yes |
 | 3 | OS root | `--root-size` | ext4 `ojuny-os` | yes |
-| 4 | home | `--home-size` or remainder | ext4 `ojuny-home` | no |
+| 4 | home | `--home-size` | ext4 `ojuny-home` | no |
 
 ## Runtime model
 
@@ -42,8 +46,9 @@ stays.
 - `/home` is the `ojuny-home` partition, mounted with `neededForBoot = true`.
 - Impermanence persists `/var/lib/nixos` from `/home/.ojuny-persist`.
 - `/home` and `/var/lib/nixos` survive OS updates.
-- The activation creates each normal user's home directory and sets its owner to
-  the user, so `/home/<name>` is writable on the first boot and on updates.
+- NixOS `users` activation creates each normal user's home directory with the
+  correct owner because `/home` is already mounted from initrd, so
+  `/home/<name>` is writable on the first boot and on updates.
 
 ## Sizing
 
@@ -53,14 +58,15 @@ stays.
 - Without an explicit split, root is half of the usable space with an 8G floor
   and home takes the remainder with a 2G floor.
 - Explicit sizes override the derived split and must fit inside `--size`.
-- The installer writes the image and creates the home partition at
-  `--home-size` when given, otherwise it fills the device remainder.
+- The installer writes the image and applies the same layout settings to create
+  the home partition.
 
 ## Template contract
 
 Every relevant template ships a backend file that declares
 `flake.modules.nixos.liveimg-base`. See `template-contract.md`. The builder
 stops with a named error when the module is missing. There is no fallback.
+User preparation uses the template's `prepare-repo` application.
 
 ## Multi-system outputs
 

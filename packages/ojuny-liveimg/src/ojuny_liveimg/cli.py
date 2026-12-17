@@ -108,7 +108,6 @@ def main(argv=None):
                 runner,
                 yes=args.yes,
                 force=args.force,
-                explicit_home=args.home_size is not None,
             )
         elif args.command == "update":
             layout = compute_layout(args.size, args.root_size, args.home_size)

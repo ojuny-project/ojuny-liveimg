@@ -11,8 +11,8 @@ def _size_of(path):
     return int(output.strip())
 
 
-def _check_marker(device, runner):
-    partition = partition_path(device, 4)
+def _check_marker(device, layout, runner):
+    partition = partition_path(device, layout.home_partition)
     with tempfile.TemporaryDirectory() as root:
         runner.run(["mount", "-o", "ro", partition, root])
         try:
@@ -28,12 +28,12 @@ def update(image, device, layout, runner, yes=False, force=False):
     if os.geteuid() != 0:
         raise RuntimeError("update must run as root")
 
-    validate_usb(device, require_usb=not force)
-    _check_marker(device, runner)
+    validate_usb(device)
+    _check_marker(device, layout, runner)
 
     loop = runner.run(["losetup", "-Pf", "--show", image], capture=True)
     try:
-        for number in (1, 2, 3):
+        for number in range(1, layout.home_partition):
             source = f"{loop}p{number}"
             target = partition_path(device, number)
             source_size = _size_of(source)

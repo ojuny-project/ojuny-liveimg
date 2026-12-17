@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -12,6 +13,61 @@ def _wait(partition, runner):
     if not os.path.exists(partition):
         raise RuntimeError(f"{partition} did not appear")
     return partition
+
+
+def _write_disk_config(root, layout, device):
+    settings = layout.settings()
+    config = Path(root) / "disk-config.nix"
+    config.write_text(
+        """{{
+  disko.devices.disk.main = {{
+    device = {device};
+    type = "disk";
+    imageSize = {image_size};
+    imageName = "ojuny-liveimg";
+    content = {{
+      type = "gpt";
+      partitions = {{
+        bios = {{
+          size = {ef02_size};
+          type = "EF02";
+          priority = 1;
+        }};
+        esp = {{
+          size = {esp_size};
+          type = "EF00";
+          priority = 2;
+        }};
+        root = {{
+          size = {root_size};
+          type = "8300";
+          priority = 3;
+        }};
+        home = {{
+          size = {home_size};
+          type = "8300";
+          priority = 4;
+          content = {{
+            type = "filesystem";
+            format = "ext4";
+            extraArgs = [ "-L" "ojuny-home" ];
+          }};
+        }};
+      }};
+    }};
+  }};
+}}
+""".format(
+            device=json.dumps(device),
+            size=json.dumps(settings["size"]),
+            root_size=json.dumps(settings["rootSize"]),
+            home_size=json.dumps(settings["homeSize"]),
+            esp_size=json.dumps(settings["espSize"]),
+            ef02_size=json.dumps(settings["ef02Size"]),
+            image_size=json.dumps(settings["imageSize"]),
+        )
+    )
+    return config
 
 
 def _write_marker(partition, layout, runner):
@@ -32,7 +88,6 @@ def install(
     runner,
     yes=False,
     force=False,
-    explicit_home=False,
 ):
     if not runner.dry_run:
         if not yes:
@@ -40,9 +95,9 @@ def install(
         if os.geteuid() != 0:
             raise RuntimeError("install must run as root; use sudo or the desktop entry")
 
-    validate_usb(device, require_usb=not force)
+    validate_usb(device)
 
-    if device_size(device) < layout.image_size + layout.home:
+    if device_size(device) < layout.required_size:
         raise RuntimeError(f"{device} is too small for the selected layout")
 
     runner.run(
@@ -55,29 +110,12 @@ def install(
             "conv=fsync",
         ]
     )
-    runner.run(["sgdisk", "-e", device])
 
-    if explicit_home:
-        sector_size_text = runner.run(["blockdev", "--getss", device], capture=True)
-        sector_size = int(sector_size_text) if sector_size_text else 512
-        sectors = (layout.home + sector_size - 1) // sector_size
-        new_partition = f"--new=4:0:+{sectors}"
-    else:
-        new_partition = "--new=4:0:0"
+    with tempfile.TemporaryDirectory() as root:
+        config = _write_disk_config(root, layout, device)
+        runner.run(["disko", "--mode", "format", str(config)])
 
-    runner.run(
-        [
-            "sgdisk",
-            new_partition,
-            "--typecode=4:8300",
-            "--change-name=4:ojuny-home",
-            device,
-        ]
-    )
-    runner.run(["partprobe", device])
-
-    home = _wait(partition_path(device, 4), runner)
-    runner.run(["mkfs.ext4", "-L", "ojuny-home", home])
+    home = _wait(partition_path(device, layout.home_partition), runner)
     runner.run(["sync"])
     _write_marker(home, layout, runner)
 

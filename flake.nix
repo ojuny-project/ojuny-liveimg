@@ -52,6 +52,7 @@
 
           liveimg = pkgs.callPackage ./packages/ojuny-liveimg {
             source = self;
+            disko = inputs.disko.packages.${system}.disko;
           };
 
           app =

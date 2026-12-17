@@ -41,6 +41,13 @@ def format_gib(value: int) -> str:
     return f"{(value + GIB - 1) // GIB}G"
 
 
+def format_size(value: int) -> str:
+    for unit, factor in (("G", GIB), ("M", MIB), ("K", 1024)):
+        if value % factor == 0:
+            return f"{value // factor}{unit}"
+    return str(value)
+
+
 @dataclass(frozen=True)
 class Layout:
     total: int
@@ -48,6 +55,7 @@ class Layout:
     home: int
     esp: int = ESP_SIZE
     ef02: int = EF02_SIZE
+    home_partition: int = 4
 
     @property
     def image_size(self) -> int:
@@ -57,11 +65,19 @@ class Layout:
     def image_size_gib(self) -> str:
         return format_gib(self.image_size)
 
+    @property
+    def required_size(self) -> int:
+        image_file = parse_size(format_gib(self.image_size))
+        return max(image_file, self.image_size + self.home)
+
     def settings(self) -> dict:
         return {
             "size": format_gib(self.total),
             "rootSize": format_gib(self.root),
             "homeSize": format_gib(self.home),
+            "espSize": format_size(self.esp),
+            "ef02Size": format_size(self.ef02),
+            "imageSize": format_gib(self.image_size),
         }
 
 
@@ -87,6 +103,7 @@ def compute_layout(size=None, root_size=None, home_size=None) -> Layout:
             home = usable - parse_size(home_size)
         else:
             root = max(ROOT_FLOOR, usable // 2)
+            root = parse_size(format_gib(root))
             home = usable - root
 
     if root < ROOT_FLOOR:

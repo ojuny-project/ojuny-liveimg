@@ -8,17 +8,13 @@ let
   liveimg = self.packages.${pkgs.stdenv.hostPlatform.system}.liveimg;
 in
 {
-  system.nixos.distroName = "Ojuny";
-
-  nix.settings.experimental-features = [
-    "nix-command"
-    "flakes"
-  ];
-
   environment.etc."ojuny/liveimg".text = ''
     total=${liveimgSettings.size}
     root=${liveimgSettings.rootSize}
     home=${liveimgSettings.homeSize}
+    esp=${liveimgSettings.espSize}
+    ef02=${liveimgSettings.ef02Size}
+    image=${liveimgSettings.imageSize}
   '';
 
   security.polkit.enable = true;
