@@ -43,12 +43,14 @@ passed.
 - `/nix/.rw-store` is tmpfs.
 - `/nix/store` is an overlay with lower `/nix/.ro-store/nix/store` and a tmpfs
   upper.
-- `/home` is the `ojuny-home` partition, mounted with `neededForBoot = true`.
+- `/home` is the `ojuny-home` partition, mounted normally by systemd before the
+  greeter.
 - Impermanence persists `/var/lib/nixos` from `/home/.ojuny-persist`.
 - `/home` and `/var/lib/nixos` survive OS updates.
 - NixOS `users` activation creates each normal user's home directory with the
-  correct owner because `/home` is already mounted from initrd, so
-  `/home/<name>` is writable on the first boot and on updates.
+  correct owner, so `/home/<name>` is writable on the first boot and on updates.
+- The liveimg activation marks the first-boot wizard complete for each normal
+  user under `/home/<name>/.config/ojuny-welcome/config.json`.
 
 ## Sizing
 

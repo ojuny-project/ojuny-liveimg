@@ -1,12 +1,8 @@
-{ inputs, lib, config, options, ... }:
+{ inputs, lib, config, pkgs, ... }:
 {
   imports = [
     inputs.impermanence.nixosModules.impermanence
-  ] ++ lib.optional (
-    options.services ? ojuny-welcome && options.services.ojuny-welcome ? completed
-  ) {
-    services.ojuny-welcome.completed = true;
-  };
+  ];
 
   fileSystems."/" = lib.mkForce {
     device = "tmpfs";
@@ -20,7 +16,6 @@
   fileSystems."/home" = lib.mkForce {
     device = "/dev/disk/by-label/ojuny-home";
     fsType = "ext4";
-    neededForBoot = true;
   };
 
   fileSystems."/nix/.ro-store" = lib.mkForce {
@@ -59,21 +54,24 @@
     ];
   };
 
-  # /home is mounted from initrd, so the host has no home.mount unit for the
-  # home-manager service's RequiresMountsFor to depend on.
-  systemd.services = lib.optionalAttrs (config ? home-manager.users) (
-    lib.mapAttrs' (
-      name: _:
-      lib.nameValuePair "home-manager-${name}" {
-        unitConfig.RequiresMountsFor = lib.mkForce "";
-      }
-    ) config.home-manager.users
-  ) // lib.optionalAttrs (
-    config ? home-manager.users && config ? services.greetd.enable && config.services.greetd.enable
-  ) {
-    # Wait for the home-manager activation before showing the greeter.
-    greetd.after = lib.mkAfter (
-      lib.mapAttrsToList (name: _: "home-manager-${name}.service") config.home-manager.users
+  system.activationScripts.ojuny-liveimg-home = {
+    deps = [ "users" ];
+    text = lib.concatStrings (
+      lib.mapAttrsToList (
+        name: user:
+        let
+          group = if user.group == null then "users" else user.group;
+          home = lib.escapeShellArg user.home;
+        in
+        lib.optionalString (
+          user.isNormalUser && user.home != null && lib.hasPrefix "/home/" user.home
+        ) ''
+          ${pkgs.coreutils}/bin/install -d -m 0700 -o ${name} -g ${group} ${home}/.config/ojuny-welcome
+          ${pkgs.coreutils}/bin/printf '%s\n' '{"setup_completed":true,"completed_at":"0"}' > ${home}/.config/ojuny-welcome/config.json
+          ${pkgs.coreutils}/bin/chown ${name}:${group} ${home}/.config/ojuny-welcome/config.json
+          ${pkgs.coreutils}/bin/chmod 0600 ${home}/.config/ojuny-welcome/config.json
+        ''
+      ) config.users.users
     );
   };
 }
