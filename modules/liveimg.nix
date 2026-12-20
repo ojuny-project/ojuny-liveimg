@@ -1,4 +1,48 @@
 { inputs, lib, config, pkgs, ... }:
+let
+  diagnostics = pkgs.writeShellApplication {
+    name = "ojuny-liveimg-diagnostics";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.procps
+      pkgs.systemd
+      pkgs.util-linux
+    ];
+    text = ''
+      output="''${1:-/home/.ojuny-liveimg/diagnostics.txt}"
+      directory="$(dirname "$output")"
+      temporary="$directory/.diagnostics.tmp"
+      mkdir -p "$directory"
+      {
+        echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        echo "kernel=$(uname -a)"
+        echo "cmdline=$(cat /proc/cmdline)"
+        echo
+        echo "== failed units =="
+        systemctl --failed --no-pager --no-legend 2>&1 || true
+        echo
+        echo "== jobs =="
+        systemctl list-jobs --no-pager --no-legend 2>&1 || true
+        echo
+        echo "== home-manager =="
+        systemctl list-units 'home-manager-*.service' --all --no-pager --no-legend 2>&1 || true
+        echo
+        echo "== mounts =="
+        findmnt -rn -o TARGET,SOURCE,FSTYPE,OPTIONS 2>&1 || true
+        echo
+        echo "== block devices =="
+        lsblk -o NAME,PATH,SIZE,TYPE,TRAN,MOUNTPOINTS,FSTYPE,LABEL,PARTLABEL 2>&1 || true
+        echo
+        echo "== memory =="
+        free -h 2>&1 || true
+        echo
+        echo "== processes =="
+        ps -eo pid,ppid,user,stat,comm,args --sort=pid 2>&1 || true
+      } > "$temporary"
+      mv -f "$temporary" "$output"
+    '';
+  };
+in
 {
   imports = [
     inputs.impermanence.nixosModules.impermanence
@@ -55,9 +99,18 @@
     ];
   };
 
+  environment.systemPackages = [ diagnostics ];
+
   system.activationScripts.ojuny-liveimg-home = {
     deps = [ "users" ];
-    text = lib.concatStrings (
+    text = ''
+      ${pkgs.coreutils}/bin/install -d -m 0755 /home/.ojuny-liveimg
+      if [ -f /home/.ojuny-liveimg/boot.log ]; then
+        ${pkgs.coreutils}/bin/mv -f /home/.ojuny-liveimg/boot.log /home/.ojuny-liveimg/boot.previous.log
+      fi
+      : > /home/.ojuny-liveimg/boot.log
+      ${pkgs.coreutils}/bin/chmod 0644 /home/.ojuny-liveimg/boot.log
+    '' + lib.concatStrings (
       lib.mapAttrsToList (
         name: user:
         let
@@ -74,5 +127,59 @@
         ''
       ) config.users.users
     );
+  };
+
+  systemd.services = {
+    ojuny-liveimg-boot-log = {
+      description = "Save the current boot log on persistent storage";
+      wantedBy = [ "sysinit.target" ];
+      unitConfig = {
+        DefaultDependencies = false;
+        After = [
+          "systemd-journald.socket"
+          "systemd-journald.service"
+        ];
+        Requires = [ "systemd-journald.socket" ];
+        Before = [
+          "sysinit.target"
+          "shutdown.target"
+        ];
+        Conflicts = [ "shutdown.target" ];
+      };
+      serviceConfig = {
+        Type = "simple";
+        ExecStart = "${pkgs.systemd}/bin/journalctl --boot --follow --output=short-iso --no-pager --lines=all";
+        StandardOutput = "append:/home/.ojuny-liveimg/boot.log";
+        StandardError = "inherit";
+        Restart = "always";
+        RestartSec = "2";
+      };
+    };
+
+    ojuny-liveimg-diagnostics = {
+      description = "Record live image boot diagnostics on persistent storage";
+      wantedBy = [ "sysinit.target" ];
+      unitConfig = {
+        DefaultDependencies = false;
+        After = [ "systemd-journald.socket" ];
+        Before = [
+          "sysinit.target"
+          "shutdown.target"
+        ];
+        Conflicts = [ "shutdown.target" ];
+      };
+      serviceConfig = {
+        Type = "simple";
+        ExecStart = "${pkgs.writeShellScript "ojuny-liveimg-diagnostics-watch" ''
+          while true; do
+            ${diagnostics}/bin/ojuny-liveimg-diagnostics /home/.ojuny-liveimg/diagnostics.txt || true
+            ${pkgs.coreutils}/bin/sleep 10
+          done
+        ''}";
+        Restart = "always";
+        RestartSec = "5";
+        Nice = 19;
+      };
+    };
   };
 }

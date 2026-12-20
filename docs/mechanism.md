@@ -51,6 +51,11 @@ passed.
   correct owner, so `/home/<name>` is writable on the first boot and on updates.
 - The liveimg activation marks the first-boot wizard complete for each normal
   user under `/home/<name>/.config/ojuny-welcome/config.json`.
+- The current boot journal is written to `/home/.ojuny-liveimg/boot.log`, with
+  the previous boot in `boot.previous.log`. Periodic diagnostics are written to
+  `/home/.ojuny-liveimg/diagnostics.txt`. The `ojuny-liveimg-diagnostics`
+  command updates the diagnostics snapshot on demand. Mount the `ojuny-home`
+  partition on another system to read the files after a boot failure.
 
 ## Sizing
 
