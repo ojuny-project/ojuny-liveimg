@@ -39,41 +39,48 @@ def _is_mounted(device):
     return os.path.realpath(device) in _mounted_sources()
 
 
-def _root_disk():
+def _mount_source(mountpoint):
     try:
         source = subprocess.check_output(
-            ["findmnt", "-no", "SOURCE", "/"], text=True
+            ["findmnt", "-no", "SOURCE", mountpoint], text=True
         ).strip()
-        if not source.startswith("/dev/"):
-            return None
-        parent = subprocess.check_output(
-            ["lsblk", "-no", "PKNAME", source], text=True
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    if source.startswith("/dev/"):
+        return source.split("[", 1)[0]
+    return source
+
+
+def _parent_disk(source):
+    try:
+        output = subprocess.check_output(
+            ["lsblk", "-no", "PKNAME", source],
+            text=True,
+            stderr=subprocess.DEVNULL,
         ).strip()
-        target = f"/dev/{parent}" if parent else source
-        return os.path.realpath(target)
     except (OSError, subprocess.CalledProcessError):
         return None
+    if output:
+        return os.path.realpath(f"/dev/{output}")
+    return os.path.realpath(source)
+
+
+def _root_disk():
+    source = _mount_source("/")
+    if not source.startswith("/dev/"):
+        return None
+    return _parent_disk(source)
 
 
 def _live_medium_disks():
     disks = set()
     for mountpoint in ("/iso", "/nix/.ro-store", "/nix/store"):
-        try:
-            source = subprocess.check_output(
-                ["findmnt", "-no", "SOURCE", mountpoint], text=True
-            ).strip()
-        except (OSError, subprocess.CalledProcessError):
-            continue
+        source = _mount_source(mountpoint)
         if not source.startswith("/dev/"):
             continue
-        try:
-            parents = subprocess.check_output(
-                ["lsblk", "-no", "PKNAME", source], text=True
-            ).splitlines()
-        except (OSError, subprocess.CalledProcessError):
-            parents = []
-        if parents and parents[0].strip():
-            disks.add(os.path.realpath(f"/dev/{parents[0].strip()}"))
+        parent = _parent_disk(source)
+        if parent:
+            disks.add(parent)
         else:
             disks.add(os.path.realpath(source))
     return disks

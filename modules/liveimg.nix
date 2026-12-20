@@ -16,6 +16,7 @@
   fileSystems."/home" = lib.mkForce {
     device = "/dev/disk/by-label/ojuny-home";
     fsType = "ext4";
+    neededForBoot = true;
   };
 
   fileSystems."/nix/.ro-store" = lib.mkForce {
