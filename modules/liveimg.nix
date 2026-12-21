@@ -9,7 +9,7 @@ let
       pkgs.util-linux
     ];
     text = ''
-      output="''${1:-/home/.ojuny-liveimg/diagnostics.txt}"
+      output="''${1:-/home/.ojuny-liveimg-logs/diagnostics.txt}"
       directory="$(dirname "$output")"
       temporary="$directory/.diagnostics.tmp"
       mkdir -p "$directory"
@@ -104,12 +104,12 @@ in
   system.activationScripts.ojuny-liveimg-home = {
     deps = [ "users" ];
     text = ''
-      ${pkgs.coreutils}/bin/install -d -m 0755 /home/.ojuny-liveimg
-      if [ -f /home/.ojuny-liveimg/boot.log ]; then
-        ${pkgs.coreutils}/bin/mv -f /home/.ojuny-liveimg/boot.log /home/.ojuny-liveimg/boot.previous.log
+      ${pkgs.coreutils}/bin/install -d -m 0755 /home/.ojuny-liveimg-logs
+      if [ -f /home/.ojuny-liveimg-logs/boot.log ]; then
+        ${pkgs.coreutils}/bin/mv -f /home/.ojuny-liveimg-logs/boot.log /home/.ojuny-liveimg-logs/boot.previous.log
       fi
-      : > /home/.ojuny-liveimg/boot.log
-      ${pkgs.coreutils}/bin/chmod 0644 /home/.ojuny-liveimg/boot.log
+      : > /home/.ojuny-liveimg-logs/boot.log
+      ${pkgs.coreutils}/bin/chmod 0644 /home/.ojuny-liveimg-logs/boot.log
     '' + lib.concatStrings (
       lib.mapAttrsToList (
         name: user:
@@ -149,7 +149,7 @@ in
       serviceConfig = {
         Type = "simple";
         ExecStart = "${pkgs.systemd}/bin/journalctl --boot --follow --output=short-iso --no-pager --lines=all";
-        StandardOutput = "append:/home/.ojuny-liveimg/boot.log";
+        StandardOutput = "append:/home/.ojuny-liveimg-logs/boot.log";
         StandardError = "inherit";
         Restart = "always";
         RestartSec = "2";
@@ -172,7 +172,7 @@ in
         Type = "simple";
         ExecStart = "${pkgs.writeShellScript "ojuny-liveimg-diagnostics-watch" ''
           while true; do
-            ${diagnostics}/bin/ojuny-liveimg-diagnostics /home/.ojuny-liveimg/diagnostics.txt || true
+            ${diagnostics}/bin/ojuny-liveimg-diagnostics /home/.ojuny-liveimg-logs/diagnostics.txt || true
             ${pkgs.coreutils}/bin/sleep 10
           done
         ''}";
