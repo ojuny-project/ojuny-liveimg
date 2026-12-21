@@ -101,6 +101,18 @@ in
 
   environment.systemPackages = [ diagnostics ];
 
+  system.activationScripts.ojuny-liveimg-nix-db = {
+    deps = [ "users" ];
+    text = ''
+      if [ ! -e /nix/var/nix/db/db.sqlite ]; then
+        ${pkgs.coreutils}/bin/mkdir -p /nix/var/nix
+        ${pkgs.coreutils}/bin/cp -a /nix/.ro-store/nix/var/nix/db /nix/var/nix/
+        ${pkgs.coreutils}/bin/cp -a /nix/.ro-store/nix/var/nix/profiles /nix/var/nix/
+        ${pkgs.coreutils}/bin/cp -a /nix/.ro-store/nix/var/nix/gcroots /nix/var/nix/
+      fi
+    '';
+  };
+
   system.activationScripts.ojuny-liveimg-home = {
     deps = [ "users" ];
     text = ''
