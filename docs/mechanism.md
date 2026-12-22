@@ -57,6 +57,11 @@ passed.
   `/home/.ojuny-liveimg-logs/diagnostics.txt`. The `ojuny-liveimg-diagnostics`
   command updates the diagnostics snapshot on demand. Mount the `ojuny-home`
   partition on another system to read the files after a boot failure.
+- `ojuny-liveimg-preload` reads the system and user profile binaries and
+  libraries into memory before the greeter starts.
+- Both ext4 filesystems are created with lazy inode and journal initialization
+  disabled so no `ext4lazyinit` runs on the slow USB during boot, and `/home`
+  is mounted with `noatime`.
 
 ## Sizing
 

@@ -45,6 +45,8 @@
             extraArgs = [
               "-L"
               "ojuny-os"
+              "-E"
+              "lazy_itable_init=0,lazy_journal_init=0"
             ];
             mountpoint = "/";
           };

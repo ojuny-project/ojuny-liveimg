@@ -50,7 +50,7 @@ def _write_disk_config(root, layout, device):
           content = {{
             type = "filesystem";
             format = "ext4";
-            extraArgs = [ "-L" "ojuny-home" ];
+            extraArgs = [ "-L" "ojuny-home" "-E" "lazy_itable_init=0,lazy_journal_init=0" ];
           }};
         }};
       }};

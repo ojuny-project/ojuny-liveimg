@@ -1,5 +1,32 @@
 { inputs, lib, config, pkgs, ... }:
 let
+  preload = pkgs.writeShellApplication {
+    name = "ojuny-liveimg-preload";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.findutils
+    ];
+    text = ''
+      preload_tree() {
+        local path="$1"
+        if [ -e "$path" ]; then
+          find -L "$path" -type f -print0 2>/dev/null | xargs -0 -r cat > /dev/null
+        fi
+      }
+
+      preload_tree /run/current-system/sw/bin
+      preload_tree /run/current-system/sw/sbin
+      preload_tree /run/current-system/sw/lib
+      preload_tree /run/current-system/sw/libexec
+
+      for profile in /etc/profiles/per-user/* /home/*/.nix-profile; do
+        preload_tree "$profile/bin"
+        preload_tree "$profile/lib"
+        preload_tree "$profile/libexec"
+      done
+    '';
+  };
+
   diagnostics = pkgs.writeShellApplication {
     name = "ojuny-liveimg-diagnostics";
     runtimeInputs = [
@@ -61,6 +88,7 @@ in
     device = "/dev/disk/by-label/ojuny-home";
     fsType = "ext4";
     neededForBoot = true;
+    options = [ "noatime" ];
   };
 
   fileSystems."/nix/.ro-store" = lib.mkForce {
@@ -132,9 +160,12 @@ in
         lib.optionalString (
           user.isNormalUser && user.home != null && lib.hasPrefix "/home/" user.home
         ) ''
+          ${pkgs.coreutils}/bin/install -d -m 0700 -o ${name} -g ${group} ${home}/.config
+          ${pkgs.coreutils}/bin/chown ${name}:${group} ${home}/.config
+          ${pkgs.coreutils}/bin/chmod 0700 ${home}/.config
           ${pkgs.coreutils}/bin/install -d -m 0700 -o ${name} -g ${group} ${home}/.config/ojuny-welcome
           ${pkgs.coreutils}/bin/printf '%s\n' '{"setup_completed":true,"completed_at":"0"}' > ${home}/.config/ojuny-welcome/config.json
-          ${pkgs.coreutils}/bin/chown ${name}:${group} ${home}/.config/ojuny-welcome/config.json
+          ${pkgs.coreutils}/bin/chown -R ${name}:${group} ${home}/.config/ojuny-welcome
           ${pkgs.coreutils}/bin/chmod 0600 ${home}/.config/ojuny-welcome/config.json
         ''
       ) config.users.users
@@ -142,6 +173,21 @@ in
   };
 
   systemd.services = {
+    ojuny-liveimg-preload = {
+      description = "Warm installed applications into memory";
+      wantedBy = [ "multi-user.target" ];
+      after = [
+        "local-fs.target"
+        "systemd-user-sessions.service"
+      ];
+      before = [ "greetd.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${preload}/bin/ojuny-liveimg-preload";
+        Nice = 10;
+      };
+    };
+
     ojuny-liveimg-boot-log = {
       description = "Save the current boot log on persistent storage";
       wantedBy = [ "sysinit.target" ];
