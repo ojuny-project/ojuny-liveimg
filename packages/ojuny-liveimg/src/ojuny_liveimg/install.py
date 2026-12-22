@@ -51,6 +51,7 @@ def _write_disk_config(root, layout, device):
             type = "filesystem";
             format = "ext4";
             extraArgs = [ "-L" "ojuny-home" "-E" "lazy_itable_init=0,lazy_journal_init=0" ];
+            preCreateHook = "wipefs -a /dev/disk/by-partlabel/gpt-main-home || true";
           }};
         }};
       }};

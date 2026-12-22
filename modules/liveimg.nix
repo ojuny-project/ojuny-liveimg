@@ -5,25 +5,142 @@ let
     runtimeInputs = [
       pkgs.coreutils
       pkgs.findutils
+      pkgs.nix
+      pkgs.vmtouch
     ];
     text = ''
-      preload_tree() {
-        local path="$1"
-        if [ -e "$path" ]; then
-          find -L "$path" -type f -print0 2>/dev/null | xargs -0 -r cat > /dev/null
+      search_dirs=(
+        /run/current-system/sw/bin
+      )
+
+      for profile_dir in /etc/profiles/per-user/* /home/*/.nix-profile; do
+        if [ -d "$profile_dir/bin" ]; then
+          search_dirs+=("$profile_dir/bin")
         fi
-      }
-
-      preload_tree /run/current-system/sw/bin
-      preload_tree /run/current-system/sw/sbin
-      preload_tree /run/current-system/sw/lib
-      preload_tree /run/current-system/sw/libexec
-
-      for profile in /etc/profiles/per-user/* /home/*/.nix-profile; do
-        preload_tree "$profile/bin"
-        preload_tree "$profile/lib"
-        preload_tree "$profile/libexec"
       done
+
+      commands=(
+        mango
+        mmsg
+        dms
+        dms-greeter
+        quickshell
+        qs
+        ghostty
+        firefox
+        chromium
+        brave
+        dux-files
+        dsearch
+        btop
+        sway
+        swaybg
+        swayidle
+        swaylock
+        wlogout
+        wl-paste
+        wl-copy
+        cliphist
+        grim
+        slurp
+        wf-recorder
+        pamixer
+        wpctl
+        pactl
+        playerctl
+        brightnessctl
+        nmcli
+        bluetoothctl
+        rfkill
+        notify-send
+        mako
+        fuzzel
+        rofi
+        gsettings
+        fc-list
+        fc-cache
+        xrdb
+        qt6ct
+        kvantummanager
+        nwg-look
+        matugen
+        sh
+        bash
+        zsh
+        ls
+        cat
+        cp
+        mv
+        rm
+        mkdir
+        rmdir
+        touch
+        chmod
+        chown
+        find
+        grep
+        sed
+        awk
+        rg
+        fd
+        fzf
+        bat
+        eza
+        tree
+        less
+        ps
+        top
+        htop
+        journalctl
+        systemctl
+        ip
+        ss
+        ping
+        curl
+        jq
+        git
+        nix
+        nix-store
+        tar
+        gzip
+        unzip
+        zip
+        rsync
+        dd
+        df
+        du
+        free
+        mount
+        umount
+        xdg-open
+        gio
+        udisksctl
+        devmon
+      )
+
+      roots="$(mktemp)"
+      paths="$(mktemp)"
+      trap 'rm -f "$roots" "$paths"' EXIT
+
+      for command_name in "''${commands[@]}"; do
+        for directory in "''${search_dirs[@]}"; do
+          link="$directory/$command_name"
+          if [ -e "$link" ] || [ -L "$link" ]; then
+            target="$(realpath -e "$link" 2>/dev/null || true)"
+            case "$target" in
+              /nix/store/*/*)
+                printf '/nix/store/%s\n' "$(printf '%s' "$target" | cut -d/ -f4)"
+                ;;
+            esac
+          fi
+        done
+      done | sort -u > "$roots"
+
+      while IFS= read -r root; do
+        nix-store --query --requisites "$root" 2>/dev/null || true
+      done < "$roots" | sort -u > "$paths"
+
+      xargs -r -n 16 vmtouch -q -t -- < "$paths"
     '';
   };
 
